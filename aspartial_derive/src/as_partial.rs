@@ -4,7 +4,7 @@ use syn::{parse_quote, parse_quote_spanned, spanned::Spanned};
 use proc_macro::TokenStream;
 
 use crate::derive_config::{ConfigsForAsPartial, ModeConfig};
-use crate::syn_extensions::{IAttrExt, IEnumExt, IFieldExt, IVariantExt};
+use crate::syn_extensions::{IAttrExt, IEnumExt, IFieldExt, ITypeExt, IVariantExt};
 use crate::serde_attributes::SerdeEnumTagParams;
 
 fn where_clause_for_partial<'field>(
@@ -143,8 +143,8 @@ pub fn make_partial_enum(input: &syn::ItemEnum) -> syn::Result<TokenStream>{
         }
     };
     let partial_derive_deserialize = quote!(
+        #[derive(::serde::Serialize)]
         #[derive(::serde::Deserialize)]
-        #[serde(bound = "")]
         #[serde(try_from="::serde_json::Value")]
     );
 
@@ -254,14 +254,17 @@ pub fn make_partial_struct(input: &syn::ItemStruct) -> syn::Result<TokenStream>{
         let mut partial_struct = input.clone();
         partial_struct.ident = partial_struct_ident;
         partial_struct.attrs = confs.attrs;
+        partial_struct.attrs.push( parse_quote!( #[derive(::serde::Serialize)] ));
         partial_struct.attrs.push( parse_quote!( #[derive(::serde::Deserialize)] ));
-        partial_struct.attrs.push( parse_quote!( #[serde(bound = "")] ));
+        // partial_struct.attrs.push( parse_quote!( #[serde(bound = "")] ));
         partial_struct.generics.where_clause = Some(where_clause.clone());
 
         for (field_idx, field) in partial_struct.fields.iter_mut().enumerate() {
             field.vis = parse_quote!(pub);
             field.ty = field.partial_type();
-            let mut fixed_attrs = Vec::<syn::Attribute>::new();
+            let mut fixed_attrs: Vec<syn::Attribute> = vec![
+                field.ty.serde_bound()
+            ];
             for attr in &field.attrs {
                 if !attr.is_serde_attr(){
                     continue;

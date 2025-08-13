@@ -1,4 +1,5 @@
-use syn::{parse_quote, spanned::Spanned};
+use syn::{parse_quote, spanned::Spanned, LitStr};
+use quote::quote;
 
 use crate::{serde_attributes::{SerdeInnerRenameParams, SerdeOuterRenameParams}, util::KeyEqualsLitStr};
 
@@ -11,6 +12,28 @@ pub trait IAttrExt{
         self.as_serde_default_func_path().is_some()
     }
 }
+
+pub trait ITypeExt{
+    fn serde_bound(&self) -> syn::Attribute;
+}
+
+impl ITypeExt for syn::Type {
+    /// Produces an appropriate `#[serde(bound="...")]` for deriving (De)Serialize
+    fn serde_bound(&self) -> syn::Attribute {
+        let ty = self;
+        let type_str = quote!(#ty);
+        let bound_lit_serialize = LitStr::new(
+            &format!("{type_str} : ::serde::Serialize"),
+            self.span(),
+        );
+        let bound_lit_deserialize = LitStr::new(
+            &format!("{type_str} : ::serde::de::DeserializeOwned"),
+            self.span(),
+        );
+        parse_quote!( #[serde(bound(serialize = #bound_lit_serialize, deserialize = #bound_lit_deserialize))] )
+    }
+}
+
 
 pub trait IFieldExt {
     fn partial_is_optional(&self) -> bool;
@@ -105,7 +128,11 @@ impl IVariantExt for syn::Variant {
         let field_type: syn::Type = parse_quote!{
             Option<  <#unnamed_fields as ::aspartial::AsPartial>::Partial  >
         };
-        Ok(parse_quote!(pub #ident : #field_type))
+        let serde_bound = field_type.serde_bound();
+        Ok(parse_quote!(
+            #serde_bound
+            pub #ident : #field_type
+        ))
     }
 
     fn tag(&self, outer_rename: Option<&SerdeOuterRenameParams>) -> syn::LitStr {
