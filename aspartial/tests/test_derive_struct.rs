@@ -26,4 +26,14 @@ fn test_derive_struct(){
     assert_eq!(parsed.normal_string_field, None);
     assert_eq!(parsed.defaults_to_7, 7);
     assert_eq!(parsed.defaults_to_default, <bool as Default>::default());
+
+    let expected_serialization = serde_json::json!(
+        {
+            "normal_string_field": null,
+            "defaults_to_7": 7,
+            "defaults_to_default": false,
+        }
+    );
+    let serialized = serde_json::to_value(parsed).unwrap();
+    assert_eq!(expected_serialization, serialized);
 }
